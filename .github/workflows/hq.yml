@@ -1,0 +1,28 @@
+name: hq-audio-once
+# Encodes the HQ recitation ONE time into Release hq-v1 (public, streamed by the app only on the reader's choice).
+on: { workflow_dispatch: {}, push: { branches: [main], paths: [tools/prepare_audio.py, .github/workflows/hq.yml] } }
+concurrency: { group: hq, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Already done?
+        id: done
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: if gh release view hq-v1 > /dev/null 2>&1; then echo "skip=1" >> $GITHUB_OUTPUT; fi
+      - if: steps.done.outputs.skip != '1'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Download, encode 32 kbps, check durations and timings
+        if: steps.done.outputs.skip != '1'
+        env: { KBPS: "32" }
+        run: python3 tools/prepare_audio.py
+      - name: Publish release hq-v1
+        if: steps.done.outputs.skip != '1'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd audio_out
+          gh release create hq-v1 --title "Minshawi murattal - 32 kbps (for streaming)" --notes "$(cat report.json)" *.webm timing.json report.json
+          du -sh .
